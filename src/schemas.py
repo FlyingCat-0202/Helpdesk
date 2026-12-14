@@ -23,7 +23,7 @@ class IntentType(str, Enum):
 class IntentClassification(BaseModel):
     """Schema kết quả phân loại ý định và trích xuất thông tin từ tin nhắn khách hàng."""
 
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     intent: IntentType = Field(
         ...,

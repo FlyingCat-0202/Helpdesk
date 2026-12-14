@@ -1,0 +1,85 @@
+NovaGear Helpdesk Agent — Kết quả chạy Lab Buổi 1 (3 câu hỏi mẫu)
+========================================================================
+Mode: real (FIT-AI API)
+Model: Qwen-27B
+Base URL: https://api-fit.hcmus.edu.vn/v1
+Budget: max_steps=6, max_tool_calls=10, loop_detector=enabled
+
+=== Q1: Tra cứu trạng thái đơn hàng ===
+Câu hỏi khách hàng: Shop kiểm tra giúp mình đơn NG-20261201 tới đâu rồi ạ? SĐT 0901234567.
+[1] Phân loại ý định (Pydantic IntentClassification JSON):
+  {"intent":"order_status","order_id":"NG-20261201","phone":"0901234567"}
+[2] Vòng lặp Agent (s1_03/s1_04):
+  stop_reason=completed, handoff_to_human=False
+  steps=2/6, tool_calls=1/10
+  tokens=in:2004,out:232, cost_usd=$0.001034, elapsed=1.2662s
+[3] Nhật ký gọi Tool (traces):
+  1. step=1 lookup_order({"order_id": "NG-20261201", "phone": "0901234567"}) -> found=True, count=1, message=Tìm thấy 1 đơn hàng.
+[4] Câu trả lời cuối cùng:
+  Chào bạn, đơn hàng **NG-20261201** của bạn hiện có thông tin như sau:
+  
+  - **Trạng thái:** Đang giao hàng
+  - **Đơn vị vận chuyển:** Giao Hàng Nhanh
+  - **Mã vận đơn:** GHN88234109
+  - **Dự kiến giao:** 15/12/2026
+  - **Địa chỉ nhận:** 123 Nguyễn Văn Cừ, Quận 5, TP.HCM
+  - **Thanh toán:** Đã thanh toán (980.000đ)
+  
+  Bạn có thể theo dõi chi tiết hành trình giao hàng bằng mã vận đơn **GHN88234109** trên hệ thống của Giao Hàng Nhanh. Nếu cần hỗ trợ thêm, bạn cứ nhắn mình nhé!
+
+=== Q2: Tư vấn sản phẩm & kiểm tra tồn kho ===
+Câu hỏi khách hàng: Bên shop có mẫu chuột không dây nào dưới 1 triệu phù hợp tay nhỏ và còn hàng không ạ?
+[1] Phân loại ý định (Pydantic IntentClassification JSON):
+  {"intent":"product_inquiry","order_id":null,"phone":null}
+[2] Vòng lặp Agent (s1_03/s1_04):
+  stop_reason=completed, handoff_to_human=False
+  steps=2/6, tool_calls=1/10
+  tokens=in:1867,out:225, cost_usd=$0.000972, elapsed=10.5644s
+[3] Nhật ký gọi Tool (traces):
+  1. step=1 check_inventory({"category": "Chuột gaming", "query": "chuột không dây", "max_price_vnd": 1000000, "in_stock_only": true}) -> found=True, count=1, message=Tìm thấy 1 sản phẩm.
+[4] Câu trả lời cuối cùng:
+  Dạ có ạ! Shop hiện có mẫu phù hợp với yêu cầu của anh/chị:
+  
+  **Chuột không dây NovaGear Mini Air** (SKU: NG-MS-001)
+  - **Giá:** 790.000₫
+  - **Tồn kho:** Còn hàng (24 chiếc tại kho TP.HCM)
+  - **Đặc điểm:** Trọng lượng chỉ 54g, form nhỏ gọn **phù hợp tay nhỏ**, hỗ trợ 2.4GHz + Bluetooth, DPI tối đa 16.000
+  - **Bảo hành:** 12 tháng
+  
+  Anh/chị có muốn đặt mua hoặc cần hỗ trợ thêm thông tin gì không ạ?
+
+=== Q3: Đổi phiên bản đơn hàng (đa bước: tra đơn + tra tồn kho) ===
+Câu hỏi khách hàng: Mình muốn đổi sang bản Brown Switch cho đơn NG-20261205 (SĐT 0912345678), shop kiểm tra giúp mình đơn đang ở trạng thái nào và bản Brown Switch còn hàng không ạ?
+[1] Phân loại ý định (Pydantic IntentClassification JSON):
+  {"intent":"cancel_or_modify_order","order_id":"NG-20261205","phone":"0912345678"}
+[2] Vòng lặp Agent (s1_03/s1_04):
+  stop_reason=completed, handoff_to_human=False
+  steps=2/6, tool_calls=2/10
+  tokens=in:2186,out:364, cost_usd=$0.001238, elapsed=16.1891s
+[3] Nhật ký gọi Tool (traces):
+  1. step=1 lookup_order({"order_id": "NG-20261205", "phone": "0912345678"}) -> found=True, count=1, message=Tìm thấy 1 đơn hàng.
+  2. step=1 check_inventory({"query": "Brown Switch", "in_stock_only": true}) -> found=True, count=1, message=Tìm thấy 1 sản phẩm.
+[4] Câu trả lời cuối cùng:
+  Chào chị Hà, em đã kiểm tra giúp chị ạ:
+  
+  **1. Trạng thái đơn hàng NG-20261205**
+  - Trạng thái: **Đang xử lý** (chưa giao)
+  - Sản phẩm: Bàn phím cơ NovaGear K75 Pro (Red Switch) – 1.690.000đ
+  - Thanh toán: COD
+  - Dự kiến giao: 16/12/2026 (Giao Hàng Tiết Kiệm)
+  
+  **2. Tồn kho bản Brown Switch**
+  - Bàn phím cơ NovaGear K75 Pro (Brown Switch) – **Còn 15 chiếc**
+  - Giá: 1.690.000đ (giống bản Red)
+  - Bảo hành: 12 tháng
+  
+  Vì đơn của chị **chưa được giao** nên vẫn có thể đổi được. Tuy nhiên, để hoàn tất việc đổi từ Red Switch sang Brown Switch, chị vui lòng liên hệ trực tiếp tổng đài hoặc cửa hàng NovaGear để được hỗ trợ xử lý đổi hàng và cập nhật đơn, em không thể tự thao tác đổi đơn trên hệ thống được ạ.
+  
+  Chị có cần em hỗ trợ thêm thông tin gì không ạ?
+
+========================================================================
+Tổng kết phiên chạy:
+  completed=3/3
+  total_steps=6, total_tool_calls=4
+  total_tokens=in:6057,out:821,total:6878
+  total_cost_usd=$0.003244

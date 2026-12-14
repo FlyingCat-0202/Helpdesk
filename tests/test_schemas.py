@@ -80,6 +80,7 @@ class TestIntentClassificationSchema(unittest.TestCase):
             {"intent": "order_status", "phone": "090123456789"},
             {"intent": "order_status", "phone": "090abc4567"},
             {"intent": "order_status", "phone": 901234567},
+            {"intent": "order_status", "unexpected_field": "extra"},
         ]
         for payload in invalid_payloads:
             with self.subTest(payload=payload):
@@ -113,6 +114,7 @@ class TestIntentClassificationSchema(unittest.TestCase):
         self.assertIn("intent", schema["properties"])
         self.assertIn("order_id", schema["properties"])
         self.assertIn("phone", schema["properties"])
+        self.assertIs(schema.get("additionalProperties"), False)
 
 
 if __name__ == "__main__":
