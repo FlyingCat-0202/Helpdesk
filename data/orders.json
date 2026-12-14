@@ -1,0 +1,140 @@
+[
+  {
+    "order_id": "NG-20261201",
+    "customer_name": "Nguyễn Minh Anh",
+    "customer_phone": "0901234567",
+    "status": "shipping",
+    "status_label": "Đang giao hàng",
+    "created_at": "2026-12-01",
+    "estimated_delivery": "2026-12-15",
+    "carrier": "Giao Hàng Nhanh",
+    "tracking_code": "GHN88234109",
+    "shipping_address": "123 Nguyễn Văn Cừ, Quận 5, TP.HCM",
+    "items": [
+      {
+        "sku": "NG-MS-001",
+        "name": "Chuột không dây NovaGear Mini Air",
+        "quantity": 1,
+        "unit_price_vnd": 790000
+      },
+      {
+        "sku": "NG-CB-001",
+        "name": "Cáp sạc nhanh USB-C bọc dù NovaGear 100W (2m)",
+        "quantity": 1,
+        "unit_price_vnd": 190000
+      }
+    ],
+    "total_vnd": 980000,
+    "payment_status": "paid"
+  },
+  {
+    "order_id": "NG-20261188",
+    "customer_name": "Trần Quốc Bảo",
+    "customer_phone": "0987654321",
+    "status": "delivered",
+    "status_label": "Đã giao hàng",
+    "created_at": "2026-11-28",
+    "estimated_delivery": "2026-12-01",
+    "carrier": "Viettel Post",
+    "tracking_code": "VTP55102938",
+    "shipping_address": "45 Lê Lợi, Quận 1, TP.HCM",
+    "items": [
+      {
+        "sku": "NG-KB-001",
+        "name": "Bàn phím cơ NovaGear K75 Pro (Brown Switch)",
+        "quantity": 1,
+        "unit_price_vnd": 1690000
+      }
+    ],
+    "total_vnd": 1690000,
+    "payment_status": "paid"
+  },
+  {
+    "order_id": "NG-20261205",
+    "customer_name": "Lê Thu Hà",
+    "customer_phone": "0912345678",
+    "status": "processing",
+    "status_label": "Đang xử lý",
+    "created_at": "2026-12-13",
+    "estimated_delivery": "2026-12-16",
+    "carrier": "Giao Hàng Tiết Kiệm",
+    "tracking_code": null,
+    "shipping_address": "88 Cầu Giấy, Hà Nội",
+    "items": [
+      {
+        "sku": "NG-KB-002",
+        "name": "Bàn phím cơ NovaGear K75 Pro (Red Switch)",
+        "quantity": 1,
+        "unit_price_vnd": 1690000
+      }
+    ],
+    "total_vnd": 1690000,
+    "payment_status": "cod"
+  },
+  {
+    "order_id": "NG-20261190",
+    "customer_name": "Phạm Gia Huy",
+    "customer_phone": "0934567890",
+    "status": "delivered",
+    "status_label": "Đã giao hàng",
+    "created_at": "2026-11-30",
+    "estimated_delivery": "2026-12-03",
+    "carrier": "Giao Hàng Nhanh",
+    "tracking_code": "GHN77412098",
+    "shipping_address": "12 Phan Xích Long, Phú Nhuận, TP.HCM",
+    "items": [
+      {
+        "sku": "NG-HS-001",
+        "name": "Tai nghe gaming không dây NovaGear Pulse H2",
+        "quantity": 1,
+        "unit_price_vnd": 1290000
+      }
+    ],
+    "total_vnd": 1290000,
+    "payment_status": "paid"
+  },
+  {
+    "order_id": "NG-20261213-0042",
+    "customer_name": "Nguyễn Minh Anh",
+    "customer_phone": "0901234567",
+    "status": "packing",
+    "status_label": "Đang đóng gói",
+    "created_at": "2026-12-13",
+    "estimated_delivery": "2026-12-17",
+    "carrier": "Giao Hàng Nhanh",
+    "tracking_code": null,
+    "shipping_address": "123 Nguyễn Văn Cừ, Quận 5, TP.HCM",
+    "items": [
+      {
+        "sku": "NG-MN-001",
+        "name": "Màn hình NovaGear Vision 27 inch 2K 165Hz",
+        "quantity": 1,
+        "unit_price_vnd": 5890000
+      }
+    ],
+    "total_vnd": 5890000,
+    "payment_status": "paid"
+  },
+  {
+    "order_id": "NG-20261175",
+    "customer_name": "Võ Thanh Tùng",
+    "customer_phone": "0978112233",
+    "status": "cancelled",
+    "status_label": "Đã hủy",
+    "created_at": "2026-11-25",
+    "estimated_delivery": null,
+    "carrier": null,
+    "tracking_code": null,
+    "shipping_address": "200 Võ Văn Ngân, Thủ Đức, TP.HCM",
+    "items": [
+      {
+        "sku": "NG-CH-001",
+        "name": "Củ sạc GaN NovaGear 65W 3 cổng",
+        "quantity": 1,
+        "unit_price_vnd": 550000
+      }
+    ],
+    "total_vnd": 550000,
+    "payment_status": "refunded"
+  }
+]

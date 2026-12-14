@@ -1,0 +1,98 @@
+[
+  {
+    "sku": "NG-KB-001",
+    "name": "Bàn phím cơ NovaGear K75 Pro (Brown Switch)",
+    "category": "Bàn phím cơ",
+    "price_vnd": 1690000,
+    "stock": 15,
+    "status": "in_stock",
+    "warehouse": "Kho TP.HCM",
+    "warranty_months": 12,
+    "restock_date": null,
+    "specs": "Layout 75%, hotswap, kết nối 3 mode (USB-C / Bluetooth / 2.4GHz), pin 4000mAh"
+  },
+  {
+    "sku": "NG-KB-002",
+    "name": "Bàn phím cơ NovaGear K75 Pro (Red Switch)",
+    "category": "Bàn phím cơ",
+    "price_vnd": 1690000,
+    "stock": 2,
+    "status": "low_stock",
+    "warehouse": "Kho TP.HCM",
+    "warranty_months": 12,
+    "restock_date": null,
+    "specs": "Layout 75%, hotswap, Red Switch gõ êm, kết nối 3 mode"
+  },
+  {
+    "sku": "NG-MS-001",
+    "name": "Chuột không dây NovaGear Mini Air",
+    "category": "Chuột gaming",
+    "price_vnd": 790000,
+    "stock": 24,
+    "status": "in_stock",
+    "warehouse": "Kho TP.HCM",
+    "warranty_months": 12,
+    "restock_date": null,
+    "specs": "Trọng lượng 54g, form nhỏ gọn phù hợp tay nhỏ, 2.4GHz + Bluetooth, DPI tối đa 16000"
+  },
+  {
+    "sku": "NG-MS-002",
+    "name": "Chuột gaming không dây NovaGear Apex Pro",
+    "category": "Chuột gaming",
+    "price_vnd": 1450000,
+    "stock": 0,
+    "status": "out_of_stock",
+    "warehouse": "Kho Hà Nội",
+    "warranty_months": 24,
+    "restock_date": "2026-12-20",
+    "specs": "Cảm biến PAW3395, 26000 DPI, 4K polling rate, sạc USB-C"
+  },
+  {
+    "sku": "NG-HS-001",
+    "name": "Tai nghe gaming không dây NovaGear Pulse H2",
+    "category": "Tai nghe",
+    "price_vnd": 1290000,
+    "stock": 9,
+    "status": "in_stock",
+    "warehouse": "Kho TP.HCM",
+    "warranty_months": 12,
+    "restock_date": null,
+    "specs": "Âm thanh vòm 7.1, micro lọc ồn tháo rời, kèm dây cáp sạc USB-C"
+  },
+  {
+    "sku": "NG-MN-001",
+    "name": "Màn hình NovaGear Vision 27 inch 2K 165Hz",
+    "category": "Màn hình",
+    "price_vnd": 5890000,
+    "stock": 4,
+    "status": "low_stock",
+    "warehouse": "Kho TP.HCM",
+    "warranty_months": 24,
+    "restock_date": null,
+    "specs": "Tấm nền Fast IPS, 2560x1440, 165Hz, 1ms, 99% sRGB"
+  },
+  {
+    "sku": "NG-CB-001",
+    "name": "Cáp sạc nhanh USB-C bọc dù NovaGear 100W (2m)",
+    "category": "Sạc & Cáp",
+    "price_vnd": 190000,
+    "stock": 42,
+    "status": "in_stock",
+    "warehouse": "Kho TP.HCM",
+    "warranty_months": 6,
+    "restock_date": null,
+    "specs": "Hỗ trợ PD 100W, lõi đồng nguyên chất, dài 2m"
+  },
+  {
+    "sku": "NG-CH-001",
+    "name": "Củ sạc GaN NovaGear 65W 3 cổng",
+    "category": "Sạc & Cáp",
+    "price_vnd": 550000,
+    "stock": 0,
+    "status": "out_of_stock",
+    "warehouse": "Kho TP.HCM",
+    "warranty_months": 12,
+    "restock_date": "2026-12-22",
+    "specs": "2 cổng USB-C + 1 cổng USB-A, công nghệ GaN nhỏ gọn"
+  }
+]
