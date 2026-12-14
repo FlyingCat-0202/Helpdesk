@@ -1,5 +1,7 @@
+import argparse
 import json
 import os
+import sys
 import time
 from types import SimpleNamespace
 from typing import Any, Callable, Optional, Union
@@ -47,8 +49,15 @@ class AgentResult(BaseModel):
     tool_calls_used: int
     max_steps: int
     max_tool_calls: int
+    handoff_to_human: bool = False
+    loop_pattern: Optional[str] = None
     loop_detail: Optional[str] = None
+    budget_detail: Optional[str] = None
     error_detail: Optional[str] = None
+    input_tokens_used: int = 0
+    output_tokens_used: int = 0
+    cost_usd_used: float = 0.0
+    elapsed_seconds: float = 0.0
     traces: list[ToolCallTrace] = Field(default_factory=list)
     messages: list[dict[str, Any]] = Field(default_factory=list)
 
@@ -128,7 +137,16 @@ class _UrllibChatCompletions:
                     )
                 )
             )
-        return SimpleNamespace(choices=choices)
+
+        raw_usage = raw_data.get("usage")
+        usage = None
+        if isinstance(raw_usage, dict):
+            usage = SimpleNamespace(
+                prompt_tokens=int(raw_usage.get("prompt_tokens") or 0),
+                completion_tokens=int(raw_usage.get("completion_tokens") or 0),
+                total_tokens=int(raw_usage.get("total_tokens") or 0),
+            )
+        return SimpleNamespace(choices=choices, usage=usage)
 
 
 class UrllibOpenAIClient:
@@ -172,6 +190,86 @@ def create_fitai_client(
         )
     except ImportError:
         return UrllibOpenAIClient(base_url=base_url, api_key=resolved_key)
+
+
+class _OfflineDemoCompletions:
+    def __init__(self, mode: str) -> None:
+        if mode not in {"normal", "loop"}:
+            raise ValueError(f"Chế độ demo không hợp lệ: {mode}")
+        self.mode = mode
+        self._turn = 0
+
+    def create(self, **kwargs: Any) -> SimpleNamespace:
+        self._turn += 1
+        if self.mode == "normal":
+            if self._turn == 1:
+                return SimpleNamespace(
+                    choices=[
+                        SimpleNamespace(
+                            message=SimpleNamespace(
+                                content="",
+                                tool_calls=[
+                                    SimpleNamespace(
+                                        id="call_demo_1",
+                                        type="function",
+                                        function=SimpleNamespace(
+                                            name="lookup_order",
+                                            arguments=json.dumps(
+                                                {"order_id": "NG-20261201"},
+                                                ensure_ascii=False,
+                                            ),
+                                        ),
+                                    )
+                                ],
+                            )
+                        )
+                    ],
+                    usage=SimpleNamespace(prompt_tokens=180, completion_tokens=35),
+                )
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(
+                            content=(
+                                "Đơn hàng NG-20261201 hiện đang ở trạng thái Đang giao hàng "
+                                "qua Giao Hàng Nhanh (mã vận đơn GHN88234109), dự kiến giao ngày 2026-12-15."
+                            ),
+                            tool_calls=None,
+                        )
+                    )
+                ],
+                usage=SimpleNamespace(prompt_tokens=260, completion_tokens=65),
+            )
+
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content="",
+                        tool_calls=[
+                            SimpleNamespace(
+                                id=f"call_loop_{self._turn}",
+                                type="function",
+                                function=SimpleNamespace(
+                                    name="lookup_order",
+                                    arguments=json.dumps(
+                                        {"order_id": "NG-99999999"},
+                                        ensure_ascii=False,
+                                    ),
+                                ),
+                            )
+                        ],
+                    )
+                )
+            ],
+            usage=SimpleNamespace(prompt_tokens=180, completion_tokens=35),
+        )
+
+
+def make_offline_demo_client(mode: str = "normal") -> Any:
+    """Tạo fake OpenAI client chạy offline theo mẫu s1_03/s1_04 (normal hoặc loop)."""
+    completions = _OfflineDemoCompletions(mode=mode)
+    return SimpleNamespace(chat=SimpleNamespace(completions=completions))
 
 
 def _is_retryable_rate_limit(exc: Exception) -> bool:
@@ -234,8 +332,86 @@ def _parse_trace_arguments(raw_args: Any) -> Any:
     return raw_args
 
 
+def _extract_token_usage(response: Any) -> tuple[int, int]:
+    usage = getattr(response, "usage", None)
+    if usage is None and isinstance(response, dict):
+        usage = response.get("usage")
+    if usage is None:
+        return 0, 0
+
+    if isinstance(usage, dict):
+        in_tok = usage.get("prompt_tokens", usage.get("input_tokens", 0)) or 0
+        out_tok = usage.get("completion_tokens", usage.get("output_tokens", 0)) or 0
+        return max(0, int(in_tok)), max(0, int(out_tok))
+
+    in_tok = getattr(usage, "prompt_tokens", None)
+    if in_tok is None:
+        in_tok = getattr(usage, "input_tokens", 0)
+    out_tok = getattr(usage, "completion_tokens", None)
+    if out_tok is None:
+        out_tok = getattr(usage, "output_tokens", 0)
+    return max(0, int(in_tok or 0)), max(0, int(out_tok or 0))
+
+
+def _summarize_partial_progress(traces: list[ToolCallTrace]) -> str:
+    executed = [trace for trace in traces if trace.result is not None]
+    if not executed:
+        return ""
+
+    facts: list[str] = []
+    for trace in executed:
+        res = trace.result or {}
+        for order in res.get("orders") or []:
+            if isinstance(order, dict) and order.get("order_id"):
+                status = order.get("status_label") or order.get("status") or ""
+                facts.append(
+                    f"đơn {order['order_id']} ({status})" if status else f"đơn {order['order_id']}"
+                )
+        for item in res.get("items") or []:
+            if isinstance(item, dict) and (item.get("sku") or item.get("name")):
+                label = item.get("sku") or item.get("name")
+                facts.append(f"sản phẩm {label}")
+
+    if facts:
+        unique_facts = list(dict.fromkeys(facts))
+        return f"Dữ liệu đã thu thập trước khi dừng: {', '.join(unique_facts)}."
+
+    tool_names = ", ".join(dict.fromkeys(trace.tool_name for trace in executed))
+    return f"Đã chạy {len(executed)} lượt tra cứu ({tool_names}) nhưng chưa có kết quả cuối."
+
+
+def _format_budget_exhausted_answer(
+    budget_reason: Optional[str],
+    traces: list[ToolCallTrace],
+) -> str:
+    reason_text = (budget_reason or "Đã dùng hết ngân sách xử lý tối đa.").rstrip(".")
+    partial = _summarize_partial_progress(traces)
+    parts = [
+        f"Xin lỗi, yêu cầu chưa thể hoàn tất: {reason_text}.",
+    ]
+    if partial:
+        parts.append(partial)
+    parts.append("Hệ thống xin phép chuyển yêu cầu cho nhân viên hỗ trợ tiếp nhận.")
+    return " ".join(parts)
+
+
+def _format_loop_detected_answer(
+    loop_reason: Optional[str],
+    traces: list[ToolCallTrace],
+) -> str:
+    detail_text = (loop_reason or "Phát hiện thao tác tra cứu bị lặp lại bất thường.").rstrip(".")
+    partial = _summarize_partial_progress(traces)
+    parts = [
+        f"Xin lỗi, hệ thống đã tự động dừng do phát hiện vòng lặp ({detail_text}).",
+    ]
+    if partial:
+        parts.append(partial)
+    parts.append("Hệ thống đã chuyển trường hợp này cho nhân viên hỗ trợ xử lý.")
+    return " ".join(parts)
+
+
 class HelpdeskAgent:
-    """Vòng lặp Helpdesk agent có ngân sách bước (s1_03) và bộ phát hiện lặp (s1_04)."""
+    """Vòng lặp Helpdesk agent có ngân sách 4 chiều (s1_03) và bộ phát hiện lặp (s1_04)."""
 
     def __init__(
         self,
@@ -243,12 +419,19 @@ class HelpdeskAgent:
         model: str = DEFAULT_MODEL,
         max_steps: int = 6,
         max_tool_calls: int = 10,
-        max_identical_calls: int = 2,
+        max_tokens: Optional[int] = None,
+        max_seconds: Optional[float] = None,
+        max_cost_usd: Optional[float] = None,
+        enable_loop_detector: bool = True,
+        window_size: int = 6,
+        max_identical_calls: int = 3,
+        max_identical_observations: int = 3,
+        max_no_progress_steps: int = 3,
         max_cycle_length: int = 3,
-        max_consecutive_failures: int = 3,
         max_retries: int = 3,
         backoff_base_delay: float = 1.0,
         sleep_fn: Callable[[float], None] = time.sleep,
+        clock_fn: Callable[[], float] = time.monotonic,
         system_prompt: str = SYSTEM_PROMPT,
         tools_schema: Optional[list[dict[str, Any]]] = None,
         tool_executor: Callable[[str, Union[dict[str, Any], str, None]], dict[str, Any]] = execute_tool,
@@ -257,12 +440,19 @@ class HelpdeskAgent:
         self.model = model
         self.max_steps = max_steps
         self.max_tool_calls = max_tool_calls
+        self.max_tokens = max_tokens
+        self.max_seconds = max_seconds
+        self.max_cost_usd = max_cost_usd
+        self.enable_loop_detector = enable_loop_detector
+        self.window_size = window_size
         self.max_identical_calls = max_identical_calls
+        self.max_identical_observations = max_identical_observations
+        self.max_no_progress_steps = max_no_progress_steps
         self.max_cycle_length = max_cycle_length
-        self.max_consecutive_failures = max_consecutive_failures
         self.max_retries = max_retries
         self.backoff_base_delay = backoff_base_delay
         self.sleep_fn = sleep_fn
+        self.clock_fn = clock_fn
         self.system_prompt = system_prompt
         self.tools_schema = TOOLS_SCHEMA if tools_schema is None else tools_schema
         self.tool_executor = tool_executor
@@ -273,14 +463,24 @@ class HelpdeskAgent:
         history: Optional[list[dict[str, Any]]] = None,
     ) -> AgentResult:
         client = self.client if self.client is not None else create_fitai_client()
+        started_at = self.clock_fn()
         budget = StepBudget(
             max_steps=self.max_steps,
             max_tool_calls=self.max_tool_calls,
+            max_tokens=self.max_tokens,
+            max_seconds=self.max_seconds,
+            max_cost_usd=self.max_cost_usd,
         )
-        detector = LoopDetector(
-            max_identical_calls=self.max_identical_calls,
-            max_cycle_length=self.max_cycle_length,
-            max_consecutive_failures=self.max_consecutive_failures,
+        detector = (
+            LoopDetector(
+                window_size=self.window_size,
+                max_identical_calls=self.max_identical_calls,
+                max_identical_observations=self.max_identical_observations,
+                max_no_progress_steps=self.max_no_progress_steps,
+                max_cycle_length=self.max_cycle_length,
+            )
+            if self.enable_loop_detector
+            else None
         )
 
         messages: list[dict[str, Any]] = [
@@ -290,6 +490,42 @@ class HelpdeskAgent:
         ]
         traces: list[ToolCallTrace] = []
 
+        def _sync_elapsed() -> float:
+            budget.update_elapsed(max(0.0, self.clock_fn() - started_at))
+            return budget.elapsed_seconds
+
+        def _build_result(
+            *,
+            answer: str,
+            stop_reason: StopReason,
+            handoff_to_human: bool = False,
+            loop_pattern: Optional[str] = None,
+            loop_detail: Optional[str] = None,
+            budget_detail: Optional[str] = None,
+            error_detail: Optional[str] = None,
+        ) -> AgentResult:
+            _sync_elapsed()
+            return AgentResult(
+                answer=answer,
+                stop_reason=stop_reason,
+                steps_used=budget.steps_used,
+                tool_calls_used=budget.tool_calls_used,
+                max_steps=budget.max_steps,
+                max_tool_calls=budget.max_tool_calls,
+                handoff_to_human=handoff_to_human,
+                loop_pattern=loop_pattern,
+                loop_detail=loop_detail,
+                budget_detail=budget_detail,
+                error_detail=error_detail,
+                input_tokens_used=budget.input_tokens_used,
+                output_tokens_used=budget.output_tokens_used,
+                cost_usd_used=round(budget.cost_usd_used, 8),
+                elapsed_seconds=round(budget.elapsed_seconds, 6),
+                traces=traces,
+                messages=messages,
+            )
+
+        _sync_elapsed()
         while budget.can_take_step():
             step = budget.consume_step()
             try:
@@ -306,17 +542,19 @@ class HelpdeskAgent:
                     sleep_fn=self.sleep_fn,
                 )
             except Exception as exc:
-                return AgentResult(
-                    answer="Xin lỗi, hệ thống AI đang gặp sự cố kết nối. Vui lòng thử lại sau.",
+                return _build_result(
+                    answer=(
+                        "Xin lỗi, hệ thống AI đang gặp sự cố kết nối nên không thể xử lý tiếp. "
+                        "Yêu cầu đã được chuyển cho nhân viên hỗ trợ."
+                    ),
                     stop_reason=StopReason.API_ERROR,
-                    steps_used=budget.steps_used,
-                    tool_calls_used=budget.tool_calls_used,
-                    max_steps=budget.max_steps,
-                    max_tool_calls=budget.max_tool_calls,
+                    handoff_to_human=True,
                     error_detail=str(exc),
-                    traces=traces,
-                    messages=messages,
                 )
+
+            in_tok, out_tok = _extract_token_usage(response)
+            budget.record_usage(in_tok, out_tok)
+            _sync_elapsed()
 
             msg = response.choices[0].message
             content = getattr(msg, "content", None) or ""
@@ -349,21 +587,18 @@ class HelpdeskAgent:
             messages.append(assistant_entry)
 
             if not extracted_tcs:
-                return AgentResult(
+                return _build_result(
                     answer=str(content).strip(),
                     stop_reason=StopReason.COMPLETED,
-                    steps_used=budget.steps_used,
-                    tool_calls_used=budget.tool_calls_used,
-                    max_steps=budget.max_steps,
-                    max_tool_calls=budget.max_tool_calls,
-                    traces=traces,
-                    messages=messages,
+                    handoff_to_human=False,
                 )
 
             for tc_id, _tc_type, fn_name, raw_args in extracted_tcs:
                 parsed_args = _parse_trace_arguments(raw_args)
+                _sync_elapsed()
 
                 if not budget.can_call_tool():
+                    reason = budget.tool_exhausted_reason()
                     traces.append(
                         ToolCallTrace(
                             step=step,
@@ -372,47 +607,35 @@ class HelpdeskAgent:
                             blocked_by_budget=True,
                         )
                     )
-                    return AgentResult(
-                        answer=(
-                            "Xin lỗi, yêu cầu đã vượt quá giới hạn lượt tra cứu cho phép. "
-                            "Vui lòng cung cấp thêm thông tin cụ thể hoặc liên hệ nhân viên hỗ trợ."
-                        ),
+                    return _build_result(
+                        answer=_format_budget_exhausted_answer(reason, traces),
                         stop_reason=StopReason.BUDGET_EXHAUSTED,
-                        steps_used=budget.steps_used,
-                        tool_calls_used=budget.tool_calls_used,
-                        max_steps=budget.max_steps,
-                        max_tool_calls=budget.max_tool_calls,
-                        traces=traces,
-                        messages=messages,
+                        handoff_to_human=True,
+                        budget_detail=reason,
                     )
 
-                pre_check = detector.check_and_record_call(fn_name, raw_args)
-                if pre_check.is_loop:
-                    traces.append(
-                        ToolCallTrace(
-                            step=step,
-                            tool_name=fn_name,
-                            arguments=parsed_args,
-                            blocked_by_loop_detector=True,
+                if detector is not None:
+                    pre_check = detector.check_and_record_call(fn_name, raw_args)
+                    if pre_check.is_loop:
+                        traces.append(
+                            ToolCallTrace(
+                                step=step,
+                                tool_name=fn_name,
+                                arguments=parsed_args,
+                                blocked_by_loop_detector=True,
+                            )
                         )
-                    )
-                    return AgentResult(
-                        answer=(
-                            "Xin lỗi, hệ thống phát hiện thao tác tra cứu bị lặp lại và đã tự động dừng. "
-                            "Vui lòng kiểm tra lại thông tin cung cấp hoặc liên hệ nhân viên hỗ trợ."
-                        ),
-                        stop_reason=StopReason.LOOP_DETECTED,
-                        steps_used=budget.steps_used,
-                        tool_calls_used=budget.tool_calls_used,
-                        max_steps=budget.max_steps,
-                        max_tool_calls=budget.max_tool_calls,
-                        loop_detail=pre_check.reason,
-                        traces=traces,
-                        messages=messages,
-                    )
+                        return _build_result(
+                            answer=_format_loop_detected_answer(pre_check.reason, traces),
+                            stop_reason=StopReason.LOOP_DETECTED,
+                            handoff_to_human=True,
+                            loop_pattern=pre_check.pattern,
+                            loop_detail=pre_check.reason,
+                        )
 
                 budget.consume_tool_call()
                 result = self.tool_executor(fn_name, raw_args)
+                _sync_elapsed()
                 traces.append(
                     ToolCallTrace(
                         step=step,
@@ -430,35 +653,25 @@ class HelpdeskAgent:
                     }
                 )
 
-                post_check = detector.record_result(fn_name, result)
-                if post_check.is_loop:
-                    return AgentResult(
-                        answer=(
-                            "Xin lỗi, hệ thống tra cứu thất bại nhiều lần liên tiếp nên đã tạm dừng. "
-                            "Vui lòng kiểm tra lại mã đơn hàng/thông tin sản phẩm hoặc liên hệ nhân viên hỗ trợ."
-                        ),
-                        stop_reason=StopReason.LOOP_DETECTED,
-                        steps_used=budget.steps_used,
-                        tool_calls_used=budget.tool_calls_used,
-                        max_steps=budget.max_steps,
-                        max_tool_calls=budget.max_tool_calls,
-                        loop_detail=post_check.reason,
-                        traces=traces,
-                        messages=messages,
-                    )
+                if detector is not None:
+                    post_check = detector.record_result(fn_name, result)
+                    if post_check.is_loop:
+                        return _build_result(
+                            answer=_format_loop_detected_answer(post_check.reason, traces),
+                            stop_reason=StopReason.LOOP_DETECTED,
+                            handoff_to_human=True,
+                            loop_pattern=post_check.pattern,
+                            loop_detail=post_check.reason,
+                        )
 
-        return AgentResult(
-            answer=(
-                "Xin lỗi, yêu cầu đã chạm giới hạn số bước xử lý tối đa mà chưa hoàn tất câu trả lời. "
-                "Vui lòng chia nhỏ câu hỏi hoặc liên hệ nhân viên hỗ trợ."
-            ),
+            _sync_elapsed()
+
+        budget_reason = budget.exhausted_reason()
+        return _build_result(
+            answer=_format_budget_exhausted_answer(budget_reason, traces),
             stop_reason=StopReason.BUDGET_EXHAUSTED,
-            steps_used=budget.steps_used,
-            tool_calls_used=budget.tool_calls_used,
-            max_steps=budget.max_steps,
-            max_tool_calls=budget.max_tool_calls,
-            traces=traces,
-            messages=messages,
+            handoff_to_human=True,
+            budget_detail=budget_reason,
         )
 
 
@@ -469,6 +682,113 @@ def run_helpdesk_agent(
     history: Optional[list[dict[str, Any]]] = None,
     **agent_kwargs: Any,
 ) -> AgentResult:
-    """Hàm tiện ích khởi tạo và chạy HelpdeskAgent cho một tin nhắn."""
+    """Hàm tiện ích chạy nhanh HelpdeskAgent cho một lượt hỏi của khách hàng."""
     agent = HelpdeskAgent(client=client, **agent_kwargs)
     return agent.run(user_message=user_message, history=history)
+
+
+def _build_cli_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Chạy NovaGear Helpdesk Agent theo vòng lặp s1_03/s1_04."
+    )
+    parser.add_argument(
+        "--prompt",
+        type=str,
+        default=None,
+        help="Câu hỏi đầu vào của khách hàng.",
+    )
+    parser.add_argument(
+        "--budget",
+        type=int,
+        default=6,
+        help="Ngân sách số bước gọi LLM tối đa (--budget, mặc định: 6).",
+    )
+    parser.add_argument(
+        "--max-tool-calls",
+        type=int,
+        default=10,
+        help="Số lượt gọi tool tối đa (mặc định: 10).",
+    )
+    parser.add_argument(
+        "--max-tokens",
+        type=int,
+        default=None,
+        help="Ngân sách tổng số token tối đa.",
+    )
+    parser.add_argument(
+        "--max-seconds",
+        type=float,
+        default=None,
+        help="Ngân sách thời gian chạy tối đa (giây).",
+    )
+    parser.add_argument(
+        "--max-cost-usd",
+        type=float,
+        default=None,
+        help="Ngân sách chi phí danh nghĩa tối đa (USD).",
+    )
+    parser.add_argument(
+        "--no-loop-detector",
+        action="store_true",
+        help="Tắt bộ phát hiện lặp (mô phỏng chế độ chỉ có --budget của s1_04).",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["normal", "loop"],
+        default="normal",
+        help="Chế độ fake client offline: normal hoặc loop.",
+    )
+    parser.add_argument(
+        "--real",
+        action="store_true",
+        help="Gọi FIT-AI LLM API thật qua biến môi trường FITAI_API_KEY.",
+    )
+    return parser
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = _build_cli_parser()
+    args = parser.parse_args(argv)
+
+    default_prompt = (
+        "Kiểm tra giúp tôi đơn hàng NG-99999999"
+        if args.mode == "loop"
+        else "Kiểm tra giúp tôi đơn hàng NG-20261201"
+    )
+    prompt = args.prompt or default_prompt
+
+    client = (
+        create_fitai_client()
+        if args.real
+        else make_offline_demo_client(mode=args.mode)
+    )
+
+    result = run_helpdesk_agent(
+        prompt,
+        client=client,
+        max_steps=args.budget,
+        max_tool_calls=args.max_tool_calls,
+        max_tokens=args.max_tokens,
+        max_seconds=args.max_seconds,
+        max_cost_usd=args.max_cost_usd,
+        enable_loop_detector=not args.no_loop_detector,
+    )
+
+    print(f"stop_reason={result.stop_reason.value}")
+    print(f"handoff_to_human={result.handoff_to_human}")
+    print(f"steps={result.steps_used}/{result.max_steps}")
+    print(f"tool_calls={result.tool_calls_used}/{result.max_tool_calls}")
+    print(
+        f"tokens=in:{result.input_tokens_used},out:{result.output_tokens_used} "
+        f"cost_usd={result.cost_usd_used:.6f} elapsed={result.elapsed_seconds:.4f}s"
+    )
+    if result.budget_detail:
+        print(f"budget_detail={result.budget_detail}")
+    if result.loop_pattern or result.loop_detail:
+        print(f"loop={result.loop_pattern}: {result.loop_detail}")
+    print(f"answer={result.answer}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
